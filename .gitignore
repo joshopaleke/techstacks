@@ -1,0 +1,11 @@
+.worktrees/
+.superpowers/
+node_modules/
+.next/
+coverage/
+*.log
+dist/
+*.tsbuildinfo
+vite.config.js
+vite.config.d.ts
+.DS_Store
