@@ -1,6 +1,6 @@
-# Tech Stacks — Day 10 Design Challenge
+# Tech Stacks — Design Challenge
 
-An interactive, Figma-faithful React page created for Day 10 of a 30 Days Design Challenge. A chain of colourful technology tags follows the pointer like a spring-connected snake on desktop and drifts independently around the viewport on mobile.
+An interactive, Figma-faithful React page created for Design Challenge. A chain of colourful technology tags follows the pointer like a spring-connected snake on desktop and drifts independently around the viewport on mobile.
 
 ## Highlights
 
@@ -49,7 +49,3 @@ src/
 ├── App.tsx                  # Page composition
 └── styles.css               # Figma-matched responsive styling
 ```
-
-## Design source
-
-The implementation is based on the “Tech stack Tags — desktop” frame from the Josh Becomes an Engineer in 15 Days Figma file.
