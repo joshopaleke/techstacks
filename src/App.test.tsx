@@ -10,5 +10,6 @@ describe('Day 10 challenge page', () => {
     expect(screen.getByText('FUN & INTERESTING')).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: '30 days challenge' })).toBeInTheDocument()
     expect(screen.getAllByTestId('trail-tag')).toHaveLength(15)
+    expect(screen.getByRole('button', { name: 'Enable motion sound' })).toBeInTheDocument()
   })
 })

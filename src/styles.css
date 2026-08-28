@@ -126,6 +126,59 @@ body {
   animation-delay: var(--delay);
 }
 
+.sound-toggle {
+  position: absolute;
+  z-index: 40;
+  right: 24px;
+  bottom: 24px;
+  display: inline-flex;
+  gap: 9px;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px solid rgb(0 0 0 / 12%);
+  border-radius: 999px;
+  background: rgb(255 255 255 / 82%);
+  box-shadow: 0 5px 20px rgb(0 0 0 / 8%);
+  color: #000;
+  font: inherit;
+  font-size: 13px;
+  letter-spacing: 0.01em;
+  text-transform: uppercase;
+  cursor: pointer;
+  backdrop-filter: blur(12px);
+  transition: transform 180ms var(--ease-out-expo), background-color 180ms ease;
+}
+
+.sound-toggle:hover {
+  transform: translateY(-2px);
+  background: #fff;
+}
+
+.sound-toggle:focus-visible {
+  outline: 3px solid #7584ee;
+  outline-offset: 3px;
+}
+
+.sound-toggle__pulse {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #b4c754;
+  box-shadow: 0 0 0 0 rgb(180 199 84 / 45%);
+}
+
+.sound-toggle[aria-pressed='true'] .sound-toggle__pulse {
+  animation: sound-pulse 1.4s ease-out infinite;
+}
+
+@keyframes sound-pulse {
+  70%,
+  100% {
+    box-shadow: 0 0 0 8px rgb(180 199 84 / 0%);
+  }
+}
+
 @keyframes tag-appear {
   from {
     opacity: 0;
@@ -175,11 +228,25 @@ body {
     font-size: 15px;
   }
 
+  .sound-toggle {
+    right: 14px;
+    bottom: 14px;
+    padding: 0 14px;
+    font-size: 11px;
+  }
+
 }
 
 @media (prefers-reduced-motion: reduce) {
   .trail-tag {
     animation-duration: 0.01ms;
+    transition-duration: 0.01ms;
+  }
+
+
+  .sound-toggle,
+  .sound-toggle__pulse {
+    animation: none;
     transition-duration: 0.01ms;
   }
 }

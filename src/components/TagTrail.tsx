@@ -1,4 +1,6 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { getMotionSoundCue, playMotionCue } from '../audio/motionSound'
+import { createDropParticle, stepDropParticle, type DropParticle } from '../motion/entrance'
 import { stepFloater, stepTrail, type FloaterParticle, type TrailParticle } from '../motion/trail'
 
 type Tag = {
@@ -35,6 +37,21 @@ function placeTag(element: HTMLDivElement | null, x: number, y: number, rotation
 export function TagTrail() {
   const layerRef = useRef<HTMLDivElement>(null)
   const tagRefs = useRef<Array<HTMLDivElement | null>>([])
+  const audioContextRef = useRef<AudioContext | null>(null)
+  const soundEnabledRef = useRef(false)
+  const [soundEnabled, setSoundEnabled] = useState(false)
+
+  const toggleSound = async () => {
+    const AudioContextClass = window.AudioContext
+    if (!audioContextRef.current) audioContextRef.current = new AudioContextClass()
+
+    const nextEnabled = !soundEnabledRef.current
+    if (nextEnabled) await audioContextRef.current.resume()
+    else await audioContextRef.current.suspend()
+
+    soundEnabledRef.current = nextEnabled
+    setSoundEnabled(nextEnabled)
+  }
 
   useEffect(() => {
     const layer = layerRef.current
@@ -47,12 +64,17 @@ export function TagTrail() {
     let elapsed = 0
     let particles: TrailParticle[] = []
     let floaters: FloaterParticle[] = []
+    let drops: DropParticle[] = []
+    let restingTargets: TrailParticle[] = []
+    let entranceComplete = reducedMotion
+    let lastSoundTime = Number.NEGATIVE_INFINITY
     let target = { x: 0, y: 0 }
     let hasPointer = false
 
-    const seedPositions = () => {
+    const seedPositions = (restartEntrance = false) => {
       const bounds = layer.getBoundingClientRect()
-      particles = tags.map((tag) => ({ x: tag.x * bounds.width, y: tag.y * bounds.height, vx: 0, vy: 0 }))
+      restingTargets = tags.map((tag) => ({ x: tag.x * bounds.width, y: tag.y * bounds.height, vx: 0, vy: 0 }))
+      particles = restingTargets.map((point) => ({ ...point }))
       floaters = tags.map((tag, index) => ({
         x: tag.x * bounds.width,
         y: tag.y * bounds.height,
@@ -60,7 +82,12 @@ export function TagTrail() {
         vy: (index % 2 === 0 ? 1 : -1) * (9 + (index % 5) * 2.2),
         phase: index * 0.83,
       }))
-      particles.forEach((particle, index) => placeTag(tagRefs.current[index], particle.x, particle.y, 0))
+      if (restartEntrance && !reducedMotion) {
+        drops = restingTargets.map((point, index) => createDropParticle(point, index))
+        drops.forEach((particle, index) => placeTag(tagRefs.current[index], particle.x, particle.y, 0))
+      } else {
+        restingTargets.forEach((particle, index) => placeTag(tagRefs.current[index], particle.x, particle.y, 0))
+      }
     }
 
     const onPointerMove = (event: PointerEvent) => {
@@ -76,15 +103,54 @@ export function TagTrail() {
       elapsed += delta
       const bounds = layer.getBoundingClientRect()
 
-      if (desktopPointer.matches) {
+      if (!entranceComplete) {
+        drops = drops.map((particle, index) => stepDropParticle(particle, restingTargets[index], delta, elapsed))
+        let peakSpeed = 0
+        let peakIndex = 0
+
+        drops.forEach((particle, index) => {
+          const velocity = Math.hypot(particle.vx, particle.vy)
+          if (velocity > peakSpeed) {
+            peakSpeed = velocity
+            peakIndex = index
+          }
+          placeTag(tagRefs.current[index], particle.x, particle.y, Math.max(-9, Math.min(9, particle.vx * 0.035)))
+          tagRefs.current[index]?.style.setProperty('--lift', `${Math.min(1, velocity / 520)}`)
+        })
+
+        if (soundEnabledRef.current && audioContextRef.current?.state === 'running') {
+          const cue = getMotionSoundCue(peakSpeed, audioContextRef.current.currentTime, lastSoundTime)
+          if (cue) {
+            playMotionCue(audioContextRef.current, cue, (drops[peakIndex].x / bounds.width) * 2 - 1)
+            lastSoundTime = audioContextRef.current.currentTime
+          }
+        }
+
+        const finalDrop = drops[drops.length - 1]
+        if (elapsed > 2.85 && Math.hypot(finalDrop.x - restingTargets.at(-1)!.x, finalDrop.y - restingTargets.at(-1)!.y) < 6) {
+          entranceComplete = true
+          particles = drops.map(({ x, y, vx, vy }) => ({ x, y, vx, vy }))
+          floaters = drops.map(({ x, y }, index) => ({ ...floaters[index], x, y }))
+        }
+      } else if (desktopPointer.matches) {
         if (hasPointer) particles = stepTrail(particles, target, delta)
+        let peakSpeed = 0
         particles.forEach((particle, index) => {
           const velocity = Math.hypot(particle.vx, particle.vy)
+          peakSpeed = Math.max(peakSpeed, velocity)
           const rotation = Math.max(-7, Math.min(7, particle.vx * 0.025))
           placeTag(tagRefs.current[index], particle.x, particle.y, rotation)
           const element = tagRefs.current[index]
           if (element) element.style.setProperty('--lift', `${Math.min(1, velocity / 450)}`)
         })
+
+        if (hasPointer && soundEnabledRef.current && audioContextRef.current?.state === 'running') {
+          const cue = getMotionSoundCue(peakSpeed, audioContextRef.current.currentTime, lastSoundTime)
+          if (cue) {
+            playMotionCue(audioContextRef.current, cue, (particles[0].x / bounds.width) * 2 - 1)
+            lastSoundTime = audioContextRef.current.currentTime
+          }
+        }
       } else {
         floaters = floaters.map((particle, index) => {
           const element = tagRefs.current[index]
@@ -104,37 +170,54 @@ export function TagTrail() {
       animationFrame = requestAnimationFrame(animate)
     }
 
-    seedPositions()
+    seedPositions(true)
     window.addEventListener('pointermove', onPointerMove, { passive: true })
-    window.addEventListener('resize', seedPositions)
+    const onResize = () => seedPositions(false)
+    window.addEventListener('resize', onResize)
     if (!reducedMotion) animationFrame = requestAnimationFrame(animate)
 
     return () => {
       cancelAnimationFrame(animationFrame)
       window.removeEventListener('pointermove', onPointerMove)
-      window.removeEventListener('resize', seedPositions)
+      window.removeEventListener('resize', onResize)
     }
   }, [])
 
+  useEffect(() => () => {
+    void audioContextRef.current?.close()
+  }, [])
+
   return (
-    <div className="tag-layer" ref={layerRef} aria-hidden="true">
-      {tags.map((tag, index) => (
-        <div
-          className="trail-tag"
-          data-testid="trail-tag"
-          key={`${tag.label}-${index}`}
-          ref={(element) => {
-            tagRefs.current[index] = element
-          }}
-          style={{
-            '--tag-background': tag.background,
-            '--tag-foreground': tag.foreground,
-            '--delay': `${index * 28}ms`,
-          } as React.CSSProperties}
-        >
-          {tag.label}
-        </div>
-      ))}
-    </div>
+    <>
+      <div className="tag-layer" ref={layerRef} aria-hidden="true">
+        {tags.map((tag, index) => (
+          <div
+            className="trail-tag"
+            data-testid="trail-tag"
+            key={`${tag.label}-${index}`}
+            ref={(element) => {
+              tagRefs.current[index] = element
+            }}
+            style={{
+              '--tag-background': tag.background,
+              '--tag-foreground': tag.foreground,
+              '--delay': `${index * 28}ms`,
+            } as React.CSSProperties}
+          >
+            {tag.label}
+          </div>
+        ))}
+      </div>
+      <button
+        className="sound-toggle"
+        type="button"
+        aria-label={soundEnabled ? 'Disable motion sound' : 'Enable motion sound'}
+        aria-pressed={soundEnabled}
+        onClick={() => void toggleSound()}
+      >
+        <span className="sound-toggle__pulse" aria-hidden="true" />
+        Sound {soundEnabled ? 'on' : 'off'}
+      </button>
+    </>
   )
 }
